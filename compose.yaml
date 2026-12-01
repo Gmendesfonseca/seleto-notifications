@@ -64,7 +64,6 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       FROM_EMAIL: noreply@seleto.example
-      # Tracing is a no-op until an OTLP/HTTP endpoint is set, for example http://jaeger:4318.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-seleto-notifications}
 
