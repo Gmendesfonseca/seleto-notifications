@@ -64,6 +64,8 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       FROM_EMAIL: noreply@seleto.example
+      JWT_SECRET: local-only-jwt-secret-local-only-jwt-secret-0000
+      SOCKET_ALLOWED_ORIGINS: http://localhost:15173
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-seleto-notifications}
 

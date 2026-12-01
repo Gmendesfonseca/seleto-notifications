@@ -65,8 +65,37 @@ Full text in [docs/contract.md](docs/contract.md).
 | `FROM_EMAIL` | sender address | `noreply@seleto.example` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP/HTTP collector, for example `http://jaeger:4318`; tracing is a no-op when unset | unset |
 | `OTEL_SERVICE_NAME` | service name on exported spans | `seleto-notifications` |
+| `JWT_SECRET` | HS256 secret shared with the backend, used to verify socket tokens; required in the prod release | unset (every socket connection is refused) |
+| `SOCKET_ALLOWED_ORIGINS` | comma-separated origins allowed to open `/socket` | Phoenix default (the endpoint host) |
 | `DATABASE_URL` | Postgres (prod release) | required |
 | `SECRET_KEY_BASE` | Phoenix secret (prod release) | required |
+
+## Live status
+
+After a status change is processed for the first time, the service pushes it to the
+company's open sessions over a Phoenix Channel.
+
+- **Connect:** `ws://localhost:14000/socket/websocket?vsn=2.0.0&token=<jwt>` (Phoenix v2
+  JSON serializer). The token is the backend's HS256 JWT, verified with `JWT_SECRET`.
+  Expired, unsigned (`alg: none`), wrongly signed, malformed or missing tokens are
+  refused, as is any origin outside `SOCKET_ALLOWED_ORIGINS`. The `companyId` claim becomes
+  the socket's company (null for candidate accounts).
+- **Topic:** `company:<companyId>`. Join succeeds only when the token's `companyId`
+  equals the topic id; otherwise the join reply is `{"reason": "forbidden"}`. A candidate
+  token cannot join any topic. No other topics exist.
+- **Event:** `application_status_changed`, sent once per outbox id, only when the message
+  was processed for the first time (marker inserted, email sent, transaction committed):
+
+  ```json
+  {
+    "applicationId": "uuid", "vacancyId": "uuid", "personId": "uuid",
+    "previousStatus": "applied", "status": "interview", "outboxId": "uuid"
+  }
+  ```
+
+  Messages without `companyId` and `personId` in the payload (older outbox rows) still
+  send the email and broadcast nothing. A duplicate delivery does not broadcast again, and
+  a broadcast failure never fails or retries the SQS message.
 
 ## Tracing
 
@@ -107,6 +136,13 @@ scripts/mix.sh compile --warnings-as-errors
 `hexpm/elixir:1.18.4-erlang-27.3.4.16-debian-bookworm-20260824-slim`, with deps and
 build output in a named volume. Set `COMPOSE_PROJECT_NAME` to isolate a run.
 
+The ExUnit chaos tests (tagged `:chaos`, part of the default run) kill the Broadway
+producer, each processor, the PubSub process and a channel process, and assert the
+supervisors recover. A processor killed mid-send (a deliberately slow test mailer
+blocks the first delivery) leaves no marker and no email; `Broadway.DummyProducer`
+never redelivers, so the test sends the same body again, as SQS does after the
+visibility timeout, and asserts exactly one email and one broadcast.
+
 The tests cover the email builder (the contract example and the escaping of
 `& < > " '`), the handler (same message twice gives one email and one marker, a
 send failure leaves no marker), the Broadway pipeline (acked, ignored, failed) and the
@@ -117,7 +153,7 @@ trace spans (parent taken from `traceparent`, root when null or invalid, attribu
 Elixir 1.18.4 / OTP 27.3.4.16, Phoenix 1.7.24, Broadway 1.3.1, broadway_sqs 1.0.1,
 Swoosh 1.29.3 with gen_smtp 1.3.0, Ecto SQL 3.14.0, Postgres 17.11, Floci 2.5.0,
 Mailpit v1.21.8, AWS CLI 2.40.3, opentelemetry_api 1.5.0, opentelemetry 1.7.0,
-opentelemetry_exporter 1.11.0. Hex dependencies are pinned in `mix.exs` and
+opentelemetry_exporter 1.11.0, joken 2.7.0, jose 1.11.12. Hex dependencies are pinned in `mix.exs` and
 `mix.lock`.
 
 ## License
