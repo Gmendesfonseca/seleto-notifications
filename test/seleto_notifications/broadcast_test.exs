@@ -81,6 +81,23 @@ defmodule SeletoNotifications.BroadcastTest do
     refute_receive %Phoenix.Socket.Broadcast{}, 100
   end
 
+  for {label, value} <- [empty: "", null: nil] do
+    test "a #{label} companyId still emails and broadcasts nothing" do
+      SeletoNotificationsWeb.Endpoint.subscribe("company:")
+
+      body =
+        body(%{
+          "companyId" => unquote(value),
+          "personId" => "c3333333-3333-4333-8333-333333333333"
+        })
+
+      assert :ok = Notifications.handle_message(body)
+
+      assert_email_sent()
+      refute_receive %Phoenix.Socket.Broadcast{}, 100
+    end
+  end
+
   test "a failing send broadcasts nothing" do
     original = Application.fetch_env!(:seleto_notifications, SeletoNotifications.Mailer)
 
