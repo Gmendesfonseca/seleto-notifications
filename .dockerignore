@@ -1,0 +1,7 @@
+.git
+_build
+deps
+.worktrees
+scripts
+docs
+*.md

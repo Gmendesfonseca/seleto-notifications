@@ -1,0 +1,108 @@
+# seleto-notifications
+
+An Elixir service that consumes candidate-notification events from Amazon SQS and
+emails candidates when their application moves to a new step.
+
+## Why
+
+This is the first step of moving notifications out of the `seleto-backend`
+NestJS monolith with the strangler pattern. The backend writes an outbox row per
+event and its relay publishes it. A feature flag on the backend,
+`NOTIFICATIONS_OWNER` (`nest`, `both` or `elixir`), decides which side sends the
+email, so ownership can move one step at a time and be rolled back. During the
+`both` window the two senders must produce identical emails, which is why the
+format is pinned byte for byte in [docs/contract.md](docs/contract.md).
+
+Elixir is a good fit for the consumer: Broadway gives back-pressure, batching
+and acknowledgement handling, and the app is a Phoenix project so a later
+milestone can add Phoenix Channels without restructuring.
+
+## How it works
+
+```
+SQS queue ──► Broadway pipeline ──► Notifications.handle_message/1
+                                      │  one Ecto transaction:
+                                      │    1. insert (outbox_id, "candidate-email") into processed_events
+                                      │    2. build the email and send it over SMTP
+                                      ▼
+                              ack (SQS deletes)  or  fail (SQS redelivers)
+```
+
+- **At least once, idempotent.** `processed_events` has the primary key
+  `(outbox_id, consumer)`. A redelivered message hits the key, is treated as
+  already done and is acknowledged without a second email.
+- **Failure leaves no marker.** If the send fails, the transaction rolls back and
+  the message is failed, not acked, so SQS redelivers it.
+- **Unknown or malformed events are acknowledged and logged**, never retried
+  forever. Pair the queue with a dead-letter queue if you need to inspect them.
+- The email is built by the pure module
+  `SeletoNotifications.Notifications.Email`; the HTML body escapes the whole
+  sentence (`& < > " '` become `&#<charcode>;`).
+- `GET /health` returns `200 {"status":"ok"}`.
+
+## Contract summary
+
+Full text in [docs/contract.md](docs/contract.md).
+
+| | |
+|---|---|
+| Queue | `seleto-candidate-notifications`, region `us-east-1` |
+| Event | `application.step_changed` with `outboxId`, `payload`, `traceparent` |
+| Consumer name | `candidate-email` |
+| Subject | `Your application for {vacancyTitle} was updated` |
+| Headers | `X-Seleto-Outbox-Id`, `X-Seleto-Sender: elixir` |
+
+## Configuration
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `SQS_QUEUE_URL` | queue to consume; the pipeline starts only when set | unset |
+| `SQS_ENDPOINT` | SQS endpoint override (Floci locally) | AWS |
+| `AWS_REGION` | region | `us-east-1` |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | credentials (`test` for Floci) | unset |
+| `SMTP_HOST`, `SMTP_PORT` | SMTP relay | `localhost`, `1025` |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | optional SMTP auth | unset |
+| `FROM_EMAIL` | sender address | `noreply@seleto.example` |
+| `DATABASE_URL` | Postgres (prod release) | required |
+| `SECRET_KEY_BASE` | Phoenix secret (prod release) | required |
+
+## Run it locally
+
+Only Docker is needed; Elixir and Erlang are not installed on the host.
+
+```sh
+docker compose up -d --build   # Postgres, Floci, Mailpit, queue bootstrap, the service
+scripts/smoke.sh               # sends one message twice, expects exactly one email
+docker compose down -v         # stop and remove the volumes
+```
+
+Local ports, all bound to 127.0.0.1: service `14000`, Mailpit UI `18025`, Floci
+`16566` (it does not use 4566 so it can coexist with other emulators). The service
+runs the migrations on start.
+
+## Test it
+
+```sh
+scripts/mix.sh test                       # runs mix inside the pinned Elixir image
+scripts/mix.sh format --check-formatted
+scripts/mix.sh compile --warnings-as-errors
+```
+
+`scripts/mix.sh` starts the compose Postgres, then runs `mix` in
+`hexpm/elixir:1.18.4-erlang-27.3.4.16-debian-bookworm-20260824-slim`, with deps and
+build output in a named volume. Set `COMPOSE_PROJECT_NAME` to isolate a run.
+
+The tests cover the email builder (the contract example and the escaping of
+`& < > " '`), the handler (same message twice gives one email and one marker, a
+send failure leaves no marker) and the Broadway pipeline (acked, ignored, failed).
+
+## Pinned versions
+
+Elixir 1.18.4 / OTP 27.3.4.16, Phoenix 1.7.24, Broadway 1.3.1, broadway_sqs 1.0.1,
+Swoosh 1.29.3 with gen_smtp 1.3.0, Ecto SQL 3.14.0, Postgres 17.11, Floci 2.5.0,
+Mailpit v1.21.8, AWS CLI 2.40.3. Hex dependencies are pinned in `mix.exs` and
+`mix.lock`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
