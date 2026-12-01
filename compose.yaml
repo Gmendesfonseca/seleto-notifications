@@ -1,0 +1,41 @@
+name: seleto-notifications
+
+x-elixir-image: &elixir-image hexpm/elixir:1.18.4-erlang-27.3.4.16-debian-bookworm-20260824-slim
+
+services:
+  postgres:
+    image: postgres:17.11-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: seleto_notifications
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d seleto_notifications"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  mix:
+    profiles: ["tools"]
+    image: *elixir-image
+    working_dir: /app
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      HOME: /mix/home
+      MIX_HOME: /mix/mix
+      HEX_HOME: /mix/hex
+      MIX_DEPS_PATH: /mix/deps
+      MIX_BUILD_PATH: /mix/_build
+      DB_HOST: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - .:/app
+      - mixcache:/mix
+
+volumes:
+  pgdata:
+  mixcache:
