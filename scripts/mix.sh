@@ -11,4 +11,7 @@ compose=(docker compose --profile tools)
 
 "${compose[@]}" up -d --wait postgres >/dev/null
 "${compose[@]}" run --rm --no-deps --user root mix chown -R "${HOST_UID}:${HOST_GID}" /mix
+# A fresh cache volume has no Hex, rebar or deps yet; bootstrap them once.
+"${compose[@]}" run --rm --no-deps mix sh -c \
+  'test -d "$MIX_HOME/archives" || { mix local.hex --force && mix local.rebar --force; }; mix deps.get >/dev/null'
 exec "${compose[@]}" run --rm --no-deps mix mix "$@"
