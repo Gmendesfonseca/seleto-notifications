@@ -23,3 +23,5 @@ config :seleto_notifications, from_email: "noreply@seleto.example"
 config :opentelemetry,
   span_processor: :simple,
   traces_exporter: :none
+
+config :seleto_notifications, jwt_secret: "test-jwt-secret-test-jwt-secret-0000"

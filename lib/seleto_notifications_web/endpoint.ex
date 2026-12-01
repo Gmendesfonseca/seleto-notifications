@@ -6,6 +6,10 @@ defmodule SeletoNotificationsWeb.Endpoint do
     plug Phoenix.Ecto.CheckRepoStatus, otp_app: :seleto_notifications
   end
 
+  socket "/socket", SeletoNotificationsWeb.UserSocket,
+    websocket: true,
+    longpoll: false
+
   plug Plug.RequestId
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
