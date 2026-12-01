@@ -5,11 +5,13 @@ defmodule SeletoNotifications.Notifications do
   """
 
   require Logger
+  require OpenTelemetry.Tracer, as: Tracer
 
   alias SeletoNotifications.{Mailer, ProcessedEvent, Repo}
   alias SeletoNotifications.Notifications.Email
 
   @consumer "candidate-email"
+  @consumer_span "sqs process candidate-notification"
   @event_type "application.step_changed"
   @required_payload ~w(candidateEmail candidateName vacancyTitle previousStatus status)
 
@@ -21,8 +23,11 @@ defmodule SeletoNotifications.Notifications do
   @spec handle_message(binary()) :: :ok | :ignored | {:error, term()}
   def handle_message(body) do
     case decode(body) do
-      {:ok, outbox_id, payload} -> deliver_once(outbox_id, payload)
-      :ignore -> :ignored
+      {:ok, outbox_id, payload, traceparent} ->
+        traced(outbox_id, traceparent, fn -> deliver_once(outbox_id, payload) end)
+
+      :ignore ->
+        :ignored
     end
   end
 
@@ -33,7 +38,7 @@ defmodule SeletoNotifications.Notifications do
          {:ok, uuid} <- Ecto.UUID.cast(outbox_id),
          %{} = payload <- event["payload"],
          true <- Enum.all?(@required_payload, &is_binary(payload[&1])) do
-      {:ok, uuid, payload}
+      {:ok, uuid, payload, event["traceparent"]}
     else
       {:event_type, other} ->
         Logger.info("ignoring unknown event type #{inspect(other)}")
@@ -44,6 +49,34 @@ defmodule SeletoNotifications.Notifications do
         :ignore
     end
   end
+
+  # The span's parent is the producer span carried in the message body. A missing or
+  # invalid traceparent leaves the extracted context without a span, so the span is a root.
+  defp traced(outbox_id, traceparent, fun) do
+    token = traceparent |> parent_context() |> OpenTelemetry.Ctx.attach()
+
+    try do
+      Tracer.with_span @consumer_span,
+                       %{
+                         kind: :consumer,
+                         attributes: %{
+                           "messaging.system": "aws_sqs",
+                           "messaging.destination.name": "seleto-candidate-notifications",
+                           "outbox.id": outbox_id
+                         }
+                       } do
+        fun.()
+      end
+    after
+      OpenTelemetry.Ctx.detach(token)
+    end
+  end
+
+  defp parent_context(traceparent) when is_binary(traceparent) do
+    :otel_propagator_text_map.extract_to(OpenTelemetry.Ctx.new(), [{"traceparent", traceparent}])
+  end
+
+  defp parent_context(_), do: OpenTelemetry.Ctx.new()
 
   defp deliver_once(outbox_id, payload) do
     result =
@@ -78,7 +111,12 @@ defmodule SeletoNotifications.Notifications do
   defp send_email(outbox_id, payload) do
     from_email = Application.fetch_env!(:seleto_notifications, :from_email)
 
-    case Mailer.deliver(Email.build(outbox_id, payload, from_email)) do
+    result =
+      Tracer.with_span "smtp send", %{kind: :client} do
+        Mailer.deliver(Email.build(outbox_id, payload, from_email))
+      end
+
+    case result do
       {:ok, _} -> :sent
       {:error, reason} -> Repo.rollback(reason)
     end

@@ -25,19 +25,17 @@ Unknown `eventType` values are acknowledged and ignored (logged), never retried 
 - At least once. The consumer is idempotent per `(outboxId, consumer)`; consumer name for the Elixir service is `candidate-email`, and it keeps its own `processed_events` table in its own database (`seleto_notifications`). It never reads or writes the backend's tables.
 - Marker insert and send share one DB transaction: a failed send rolls back the marker and leaves the SQS message un-acked so it is redelivered.
 
-## Email (both senders must produce exactly this)
+## Email
 - From: config `FROM_EMAIL`. To: `payload.candidateEmail`.
 - Subject: `Your application for {vacancyTitle} was updated`
 - Text: `Hi {candidateName}, your application for {vacancyTitle} moved from "{previousStatus}" to "{status}".`
 - HTML: `<p>Hi {candidateName}, your application for {vacancyTitle} moved from "{previousStatus}" to "{status}".</p>` where each interpolated value AND the literal quotes are HTML-escaped by replacing each of `& < > " '` with `&#<charcode>;` (so `"` becomes `&#34;`). This is what the Nest processor does today: it escapes the whole sentence.
-- Headers: `X-Seleto-Outbox-Id: {outboxId}` and `X-Seleto-Sender: nest` or `elixir`.
+- Headers: `X-Seleto-Outbox-Id: {outboxId}` and `X-Seleto-Sender: elixir`.
 
-## Ownership flag (backend)
-`NOTIFICATIONS_OWNER` = `nest` (default) | `both` | `elixir`.
-- `nest`: relay enqueues to BullMQ only (today's behaviour).
-- `both`: relay enqueues to BullMQ and sends to SQS; both senders email (migration/parity window only).
-- `elixir`: relay sends to SQS only.
-The outbox row is marked published only after every target for the current mode accepted the message.
+## Ownership (M10)
+`NOTIFICATIONS_OWNER` is removed. The backend outbox relay sends every row to SQS only, and this service is the only sender of candidate emails (header `X-Seleto-Sender: elixir`).
 
-## Parity check (demo)
-With `NOTIFICATIONS_OWNER=both`, Mailpit holds two messages for the seeded outbox id, one per `X-Seleto-Sender`, with identical Subject, To, text and HTML bodies.
+## Trace propagation across SQS (M10)
+- The body keeps `traceparent` (W3C, `00-<32 hex>-<16 hex>-<2 hex>` or null): the context of the relay's PRODUCER span `outbox.relay publish`.
+- This service exports OTLP/HTTP traces when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (for example `http://jaeger:4318`), with `OTEL_SERVICE_NAME` defaulting to `seleto-notifications`. When unset, tracing is a no-op and nothing connects.
+- For each message it starts a CONSUMER span `sqs process candidate-notification`, parented on the `traceparent` context (a new root when null or invalid), with attributes `messaging.system=aws_sqs`, `messaging.destination.name=seleto-candidate-notifications`, `outbox.id=<outboxId>`. The SMTP send is a CLIENT child span `smtp send`.

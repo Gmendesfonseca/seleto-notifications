@@ -9,6 +9,7 @@ defmodule SeletoNotifications.MixProject do
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
+      releases: releases(),
       deps: deps()
     ]
   end
@@ -41,7 +42,18 @@ defmodule SeletoNotifications.MixProject do
       # Transitive pins: newest releases were under the two-week cool-down when the lock was made.
       {:db_connection, "== 2.10.2"},
       {:plug, "== 1.20.3"},
-      {:finch, "== 0.24.0"}
+      {:finch, "== 0.24.0"},
+      {:opentelemetry_api, "== 1.5.0"},
+      {:opentelemetry, "== 1.7.0"},
+      {:opentelemetry_exporter, "== 1.11.0"}
+    ]
+  end
+
+  defp releases do
+    [
+      seleto_notifications: [
+        applications: [opentelemetry_exporter: :permanent, opentelemetry: :temporary]
+      ]
     ]
   end
 
