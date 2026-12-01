@@ -47,7 +47,7 @@ if config_env() != :test do
   config :opentelemetry,
     resource: %{service: %{name: System.get_env("OTEL_SERVICE_NAME", "seleto-notifications")}}
 
-  if System.get_env("OTEL_EXPORTER_OTLP_ENDPOINT") do
+  if System.get_env("OTEL_EXPORTER_OTLP_ENDPOINT", "") != "" do
     config :opentelemetry, traces_exporter: :otlp
     config :opentelemetry_exporter, otlp_protocol: :http_protobuf
   else
