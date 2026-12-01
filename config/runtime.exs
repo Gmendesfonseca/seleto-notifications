@@ -5,6 +5,13 @@ if System.get_env("PHX_SERVER") do
 end
 
 if config_env() != :test do
+  config :seleto_notifications, :jwt_secret, System.get_env("JWT_SECRET")
+
+  if origins = System.get_env("SOCKET_ALLOWED_ORIGINS") do
+    config :seleto_notifications, SeletoNotificationsWeb.Endpoint,
+      check_origin: origins |> String.split(",", trim: true) |> Enum.map(&String.trim/1)
+  end
+
   config :seleto_notifications,
          :from_email,
          System.get_env("FROM_EMAIL", "noreply@seleto.example")
@@ -63,6 +70,9 @@ if config_env() == :prod do
   config :seleto_notifications, SeletoNotifications.Repo,
     url: database_url,
     pool_size: String.to_integer(System.get_env("POOL_SIZE", "10"))
+
+  System.get_env("JWT_SECRET") ||
+    raise "environment variable JWT_SECRET is missing: it must match the backend's signing secret"
 
   secret_key_base =
     System.get_env("SECRET_KEY_BASE") ||
