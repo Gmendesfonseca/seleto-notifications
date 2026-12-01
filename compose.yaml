@@ -17,6 +17,54 @@ services:
       timeout: 3s
       retries: 20
 
+  floci:
+    image: floci/floci:2.5.0
+    ports:
+      - "127.0.0.1:16566:4566"
+
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    ports:
+      - "127.0.0.1:18025:8025"
+
+  queue-init:
+    image: amazon/aws-cli:2.40.3
+    depends_on:
+      - floci
+    restart: "no"
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        until aws --endpoint-url http://floci:4566 sqs list-queues >/dev/null 2>&1; do sleep 1; done
+        aws --endpoint-url http://floci:4566 sqs create-queue --queue-name seleto-candidate-notifications
+
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      queue-init:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    ports:
+      - "127.0.0.1:14000:4000"
+    environment:
+      DATABASE_URL: ecto://postgres:postgres@postgres/seleto_notifications
+      SECRET_KEY_BASE: local-only-secret-key-base-local-only-secret-key-base-local-only-0000
+      SQS_QUEUE_URL: http://floci:4566/000000000000/seleto-candidate-notifications
+      SQS_ENDPOINT: http://floci:4566
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      FROM_EMAIL: noreply@seleto.example
+
   mix:
     profiles: ["tools"]
     image: *elixir-image
