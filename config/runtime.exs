@@ -41,6 +41,20 @@ if config_env() != :test do
   end
 end
 
+# Tracing is on only when an OTLP endpoint is configured; otherwise the SDK is a no-op
+# and nothing tries to connect.
+if config_env() != :test do
+  config :opentelemetry,
+    resource: %{service: %{name: System.get_env("OTEL_SERVICE_NAME", "seleto-notifications")}}
+
+  if System.get_env("OTEL_EXPORTER_OTLP_ENDPOINT") do
+    config :opentelemetry, traces_exporter: :otlp
+    config :opentelemetry_exporter, otlp_protocol: :http_protobuf
+  else
+    config :opentelemetry, traces_exporter: :none
+  end
+end
+
 if config_env() == :prod do
   database_url =
     System.get_env("DATABASE_URL") ||

@@ -19,3 +19,8 @@ config :phoenix, :plug_init_mode, :runtime
 
 config :seleto_notifications, SeletoNotifications.Mailer, adapter: Swoosh.Adapters.Test
 config :seleto_notifications, from_email: "noreply@seleto.example"
+
+# Spans are captured in memory by the tests that assert on them; nothing is exported.
+config :opentelemetry,
+  span_processor: :simple,
+  traces_exporter: :none
