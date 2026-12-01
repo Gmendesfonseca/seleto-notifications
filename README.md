@@ -63,8 +63,23 @@ Full text in [docs/contract.md](docs/contract.md).
 | `SMTP_HOST`, `SMTP_PORT` | SMTP relay | `localhost`, `1025` |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | optional SMTP auth | unset |
 | `FROM_EMAIL` | sender address | `noreply@seleto.example` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP/HTTP collector, for example `http://jaeger:4318`; tracing is a no-op when unset | unset |
+| `OTEL_SERVICE_NAME` | service name on exported spans | `seleto-notifications` |
 | `DATABASE_URL` | Postgres (prod release) | required |
 | `SECRET_KEY_BASE` | Phoenix secret (prod release) | required |
+
+## Tracing
+
+Each message is processed inside a `CONSUMER` span named
+`sqs process candidate-notification`. Its parent is the context in the body's
+`traceparent` (W3C format); a null or invalid value starts a new root trace. The span
+carries `messaging.system=aws_sqs`, `messaging.destination.name=seleto-candidate-notifications`
+and `outbox.id`. The SMTP send is a `CLIENT` child span named `smtp send`.
+
+Spans are exported over OTLP/HTTP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Without it
+the SDK exports nothing and never tries to connect, so local runs and tests need no
+collector. To see traces, point it at any OTLP/HTTP collector such as Jaeger (port `4318`)
+on the same compose network.
 
 ## Run it locally
 
@@ -94,13 +109,15 @@ build output in a named volume. Set `COMPOSE_PROJECT_NAME` to isolate a run.
 
 The tests cover the email builder (the contract example and the escaping of
 `& < > " '`), the handler (same message twice gives one email and one marker, a
-send failure leaves no marker) and the Broadway pipeline (acked, ignored, failed).
+send failure leaves no marker), the Broadway pipeline (acked, ignored, failed) and the
+trace spans (parent taken from `traceparent`, root when null or invalid, attributes).
 
 ## Pinned versions
 
 Elixir 1.18.4 / OTP 27.3.4.16, Phoenix 1.7.24, Broadway 1.3.1, broadway_sqs 1.0.1,
 Swoosh 1.29.3 with gen_smtp 1.3.0, Ecto SQL 3.14.0, Postgres 17.11, Floci 2.5.0,
-Mailpit v1.21.8, AWS CLI 2.40.3. Hex dependencies are pinned in `mix.exs` and
+Mailpit v1.21.8, AWS CLI 2.40.3, opentelemetry_api 1.5.0, opentelemetry 1.7.0,
+opentelemetry_exporter 1.11.0. Hex dependencies are pinned in `mix.exs` and
 `mix.lock`.
 
 ## License
