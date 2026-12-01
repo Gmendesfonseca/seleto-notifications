@@ -15,6 +15,17 @@ defmodule SeletoNotificationsWeb.UserSocketTest do
     assert socket.assigns.company_id == nil
   end
 
+  test "a refresh-typed token is refused" do
+    token = company_token(@company, %{"typ" => "refresh"})
+    assert :error = connect(UserSocket, %{"token" => token})
+  end
+
+  test "an access-typed token connects" do
+    token = company_token(@company, %{"typ" => "access"})
+    assert {:ok, socket} = connect(UserSocket, %{"token" => token})
+    assert socket.assigns.company_id == @company
+  end
+
   test "an expired token is refused" do
     token = sign(%{"companyId" => @company, "exp" => in_seconds(-10)})
     assert :error = connect(UserSocket, %{"token" => token})

@@ -46,7 +46,7 @@ Unknown `eventType` values are acknowledged and ignored (logged), never retried 
 
 ## Socket (M11)
 - Endpoint path `/socket`, Phoenix v2 JSON serializer (`/socket/websocket?vsn=2.0.0&token=<jwt>`).
-- `connect` verifies the token as an HS256 JWT signed with `JWT_SECRET` (the backend's secret, from env) and rejects expired, unsigned, wrongly signed or malformed tokens. It assigns `company_id` from the `companyId` claim (null for candidate accounts).
+- `connect` verifies the token as an HS256 JWT signed with `JWT_SECRET` (the backend's secret, from env) and rejects expired, unsigned, wrongly signed or malformed tokens, and tokens whose `typ` claim is `refresh` (access tokens and tokens without `typ` are accepted). It assigns `company_id` from the `companyId` claim (null for candidate accounts).
 - `check_origin` comes from env `SOCKET_ALLOWED_ORIGINS` (comma-separated); unset means the Phoenix default.
 - Topic `company:<companyId>`. Join succeeds only when the socket's `company_id` equals that id; otherwise the reply is `{:error, %{reason: "forbidden"}}`. No other topics.
 - After a step_changed message is processed for the first time (marker inserted and email sent, transaction committed) and the payload has `companyId`, the service broadcasts on `company:<companyId>` the event `application_status_changed` with `{applicationId, vacancyId, personId, previousStatus, status, outboxId}`. A duplicate delivery does not broadcast again. Broadcasting failures never fail or retry the SQS message.
