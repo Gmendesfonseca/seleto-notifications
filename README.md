@@ -1,17 +1,18 @@
 # seleto-notifications
 
+[![CI](https://github.com/Gmendesfonseca/seleto-notifications/actions/workflows/ci.yml/badge.svg)](https://github.com/Gmendesfonseca/seleto-notifications/actions/workflows/ci.yml)
+
 An Elixir service that consumes candidate-notification events from Amazon SQS and
 emails candidates when their application moves to a new step.
 
+Where it fits: part of Seleto, alongside [seleto-backend](https://github.com/Gmendesfonseca/seleto-backend) and [seleto-mfe](https://github.com/Gmendesfonseca/seleto-mfe).
+
 ## Why
 
-This is the first step of moving notifications out of the `seleto-backend`
-NestJS monolith with the strangler pattern. The backend writes an outbox row per
-event and its relay publishes it. A feature flag on the backend,
-`NOTIFICATIONS_OWNER` (`nest`, `both` or `elixir`), decides which side sends the
-email, so ownership can move one step at a time and be rolled back. During the
-`both` window the two senders must produce identical emails, which is why the
-format is pinned byte for byte in [docs/contract.md](docs/contract.md).
+This service is the only sender of candidate emails since M10: the backend writes an
+outbox row per event and its relay publishes it, and the email format is pinned byte
+for byte in [docs/contract.md](docs/contract.md). See
+[ADR 0005](https://github.com/Gmendesfonseca/seleto-backend/blob/main/docs/adr/0005-elixir-owns-notifications.md).
 
 Elixir is a good fit for the consumer: Broadway gives back-pressure, batching
 and acknowledgement handling, and the app is a Phoenix project so a later
