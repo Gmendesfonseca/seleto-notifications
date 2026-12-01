@@ -27,4 +27,4 @@ config :logger, level: :warning
 config :phoenix, :plug_init_mode, :runtime
 
 config :seleto_notifications, SeletoNotifications.Mailer, adapter: Swoosh.Adapters.Test
-config :seleto_notifications, from_email: "noreply@seleto.example", start_pipeline: false
+config :seleto_notifications, from_email: "noreply@seleto.example"
