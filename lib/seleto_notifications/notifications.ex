@@ -13,6 +13,7 @@ defmodule SeletoNotifications.Notifications do
   @consumer "candidate-email"
   @consumer_span "sqs process candidate-notification"
   @event_type "application.step_changed"
+  @status_event "application_status_changed"
   @required_payload ~w(candidateEmail candidateName vacancyTitle previousStatus status)
 
   @doc """
@@ -100,6 +101,7 @@ defmodule SeletoNotifications.Notifications do
         :ok
 
       {:ok, :sent} ->
+        broadcast_status_change(outbox_id, payload)
         :ok
 
       {:error, reason} ->
@@ -107,6 +109,30 @@ defmodule SeletoNotifications.Notifications do
         {:error, reason}
     end
   end
+
+  # Runs after the transaction committed. Rows without a company or person (older outbox
+  # rows) are not broadcast, and a broadcast failure never fails the message.
+  defp broadcast_status_change(outbox_id, %{"companyId" => company_id} = payload) do
+    with {:ok, company_id} <- Ecto.UUID.cast(company_id),
+         {:ok, person_id} <- Ecto.UUID.cast(payload["personId"]) do
+      SeletoNotificationsWeb.Endpoint.broadcast("company:#{company_id}", @status_event, %{
+        applicationId: payload["applicationId"],
+        vacancyId: payload["vacancyId"],
+        personId: person_id,
+        previousStatus: payload["previousStatus"],
+        status: payload["status"],
+        outboxId: outbox_id
+      })
+    end
+
+    :ok
+  catch
+    kind, reason ->
+      Logger.warning("broadcasting outbox #{outbox_id} failed: #{inspect({kind, reason})}")
+      :ok
+  end
+
+  defp broadcast_status_change(_outbox_id, _payload), do: :ok
 
   defp send_email(outbox_id, payload) do
     from_email = Application.fetch_env!(:seleto_notifications, :from_email)
