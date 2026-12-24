@@ -10,6 +10,7 @@ defmodule SeletoNotifications.ChaosTest do
   use ExUnit.Case, async: false
 
   import Phoenix.ChannelTest, only: [connect: 2, subscribe_and_join: 3]
+  import SeletoNotifications.MessageHelper
   import Swoosh.TestAssertions
 
   @moduletag :capture_log
@@ -20,11 +21,13 @@ defmodule SeletoNotifications.ChaosTest do
 
   @endpoint SeletoNotificationsWeb.Endpoint
   @name ChaosPipeline
-  @outbox_id "5b0c6f6e-6b4e-4d52-9d2c-0a8e2f6f1a11"
+  @outbox_id outbox_id()
   @company "7d0b8f0e-3c1a-4a55-9a9e-3f1d5d2f0a01"
 
   # A process killed mid-transaction takes its connection down with it, which the SQL
   # sandbox cannot model, so these tests use the real pool and clean the table themselves.
+  setup :share_mailbox
+
   setup do
     Ecto.Adapters.SQL.Sandbox.mode(Repo, :auto)
     Repo.delete_all(ProcessedEvent)
@@ -34,28 +37,14 @@ defmodule SeletoNotifications.ChaosTest do
       Ecto.Adapters.SQL.Sandbox.mode(Repo, :manual)
     end)
 
-    Application.put_env(:swoosh, :shared_test_process, self())
-    on_exit(fn -> Application.delete_env(:swoosh, :shared_test_process) end)
-
     start_supervised!({Pipeline, name: @name, producer: {Broadway.DummyProducer, []}})
     :ok
   end
 
   defp body(outbox_id \\ @outbox_id) do
-    Jason.encode!(%{
-      "outboxId" => outbox_id,
-      "eventType" => "application.step_changed",
-      "payload" => %{
-        "applicationId" => "a1111111-1111-4111-8111-111111111111",
-        "vacancyId" => "b2222222-2222-4222-8222-222222222222",
-        "personId" => "c3333333-3333-4333-8333-333333333333",
-        "companyId" => @company,
-        "previousStatus" => "applied",
-        "status" => "interview",
-        "candidateEmail" => "ana@candidates.example.com",
-        "candidateName" => "Ana Ribeiro",
-        "vacancyTitle" => "Senior Backend Engineer"
-      }
+    message(%{"outboxId" => outbox_id}, %{
+      "companyId" => @company,
+      "personId" => "c3333333-3333-4333-8333-333333333333"
     })
   end
 

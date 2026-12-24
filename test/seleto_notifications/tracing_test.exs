@@ -10,9 +10,11 @@ defmodule SeletoNotifications.TracingTest do
     Record.extract(:span, from_lib: "opentelemetry/include/otel_span.hrl")
   )
 
+  import SeletoNotifications.MessageHelper
+
   alias SeletoNotifications.Notifications
 
-  @outbox_id "5b0c6f6e-6b4e-4d52-9d2c-0a8e2f6f1a11"
+  @outbox_id outbox_id()
   @trace_id "4bf92f3577b34da6a3ce929d0e0e4736"
   @parent_span_id "00f067aa0ba902b7"
   @consumer_name "sqs process candidate-notification"
@@ -22,20 +24,7 @@ defmodule SeletoNotifications.TracingTest do
     :ok
   end
 
-  defp body(traceparent) do
-    Jason.encode!(%{
-      "outboxId" => @outbox_id,
-      "eventType" => "application.step_changed",
-      "payload" => %{
-        "previousStatus" => "applied",
-        "status" => "interview",
-        "candidateEmail" => "ana@candidates.example.com",
-        "candidateName" => "Ana Ribeiro",
-        "vacancyTitle" => "Senior Backend Engineer"
-      },
-      "traceparent" => traceparent
-    })
-  end
+  defp body(traceparent), do: message(%{"traceparent" => traceparent})
 
   defp collect_spans(acc \\ []) do
     receive do
