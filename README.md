@@ -151,10 +151,10 @@ trace spans (parent taken from `traceparent`, root when null or invalid, attribu
 
 ## Pinned versions
 
-Elixir 1.18.4 / OTP 27.3.4.16, Phoenix 1.7.24, Broadway 1.3.1, broadway_sqs 1.0.1,
+Elixir 1.18.4 / OTP 27.3.4.16, Phoenix 1.7.26, Broadway 1.3.1, broadway_sqs 1.0.1,
 Swoosh 1.29.3 with gen_smtp 1.3.0, Ecto SQL 3.14.0, Postgres 17.11, Floci 2.5.0,
 Mailpit v1.21.8, AWS CLI 2.40.3, opentelemetry_api 1.5.0, opentelemetry 1.7.0,
-opentelemetry_exporter 1.11.0, joken 2.7.0, jose 1.11.12. Hex dependencies are pinned in `mix.exs` and
+opentelemetry_exporter 1.11.0, joken 2.7.0, jose 1.11.13. Hex dependencies are pinned in `mix.exs` and
 `mix.lock`.
 
 ## License
