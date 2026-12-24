@@ -50,6 +50,14 @@ defmodule SeletoNotificationsWeb.UserSocketTest do
     assert :error = connect(UserSocket, %{"token" => token})
   end
 
+  test "a token declaring another HMAC algorithm is refused, even with the right secret" do
+    signer = Joken.Signer.create("HS384", secret())
+    claims = %{"companyId" => @company, "exp" => in_seconds(300)}
+    {:ok, token, _claims} = Joken.encode_and_sign(claims, signer)
+
+    assert :error = connect(UserSocket, %{"token" => token})
+  end
+
   test "a malformed token is refused" do
     assert :error = connect(UserSocket, %{"token" => "garbage"})
     assert :error = connect(UserSocket, %{"token" => "a.b.c"})
