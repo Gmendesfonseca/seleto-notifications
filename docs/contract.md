@@ -25,6 +25,8 @@ Unknown `eventType` values are acknowledged and ignored (logged), never retried 
 ## Delivery semantics
 - At least once. The consumer is idempotent per `(outboxId, consumer)`; consumer name for the Elixir service is `candidate-email`, and it keeps its own `processed_events` table in its own database (`seleto_notifications`). It never reads or writes the backend's tables.
 - Marker insert and send share one DB transaction: a failed send rolls back the marker and leaves the SQS message un-acked so it is redelivered.
+- Duplicate-email window: the email is sent before the transaction commits. If the SMTP server accepts it and the `COMMIT` then fails (or the process dies in between), the marker is lost, SQS redelivers, and the candidate gets the same email again.
+- The database connection is held for the whole SMTP round trip, so a slow SMTP server takes connections from the pool.
 
 ## Email
 - From: config `FROM_EMAIL`. To: `payload.candidateEmail`.
