@@ -74,6 +74,20 @@ defmodule SeletoNotifications.TracingTest do
     assert span(smtp, :parent_span_id) == span(consumer, :span_id)
   end
 
+  test "names the span destination after the configured queue" do
+    Application.put_env(:seleto_notifications, :sqs,
+      queue_url: "http://localhost:4566/000000000000/staging-notifications"
+    )
+
+    on_exit(fn -> Application.delete_env(:seleto_notifications, :sqs) end)
+
+    assert :ok = Notifications.handle_message(body(nil))
+
+    consumer = collect_spans() |> named(@consumer_name)
+
+    assert attrs(consumer)[:"messaging.destination.name"] == "staging-notifications"
+  end
+
   for {label, traceparent} <- [{"null", nil}, {"invalid", "not-a-traceparent"}] do
     test "starts a root span when the traceparent is #{label}" do
       assert :ok = Notifications.handle_message(body(unquote(traceparent)))

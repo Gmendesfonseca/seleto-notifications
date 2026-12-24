@@ -4,6 +4,7 @@ defmodule SeletoNotifications.Notifications.Tracing do
   require OpenTelemetry.Tracer, as: Tracer
 
   @consumer_span "sqs process candidate-notification"
+  @default_queue "seleto-candidate-notifications"
 
   # The span's parent is the producer span carried in the message body. A missing or
   # invalid traceparent leaves the extracted context without a span, so the span is a root.
@@ -16,7 +17,7 @@ defmodule SeletoNotifications.Notifications.Tracing do
                          kind: :consumer,
                          attributes: %{
                            "messaging.system": "aws_sqs",
-                           "messaging.destination.name": "seleto-candidate-notifications",
+                           "messaging.destination.name": queue_name(),
                            "outbox.id": outbox_id
                          }
                        } do
@@ -24,6 +25,13 @@ defmodule SeletoNotifications.Notifications.Tracing do
       end
     after
       OpenTelemetry.Ctx.detach(token)
+    end
+  end
+
+  defp queue_name do
+    case Application.get_env(:seleto_notifications, :sqs) do
+      nil -> @default_queue
+      sqs -> sqs |> Keyword.fetch!(:queue_url) |> String.split("/", trim: true) |> List.last()
     end
   end
 

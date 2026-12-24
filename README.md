@@ -103,8 +103,8 @@ company's open sessions over a Phoenix Channel.
 Each message is processed inside a `CONSUMER` span named
 `sqs process candidate-notification`. Its parent is the context in the body's
 `traceparent` (W3C format); a null or invalid value starts a new root trace. The span
-carries `messaging.system=aws_sqs`, `messaging.destination.name=seleto-candidate-notifications`
-and `outbox.id`. The SMTP send is a `CLIENT` child span named `smtp send`.
+carries `messaging.system=aws_sqs`, `messaging.destination.name` (the last path segment of
+`SQS_QUEUE_URL`, `seleto-candidate-notifications` when unset) and `outbox.id`. The SMTP send is a `CLIENT` child span named `smtp send`.
 
 Spans are exported over OTLP/HTTP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Without it
 the SDK exports nothing and never tries to connect, so local runs and tests need no

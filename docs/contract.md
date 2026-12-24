@@ -41,7 +41,7 @@ Unknown `eventType` values are acknowledged and ignored (logged), never retried 
 ## Trace propagation across SQS (M10)
 - The body keeps `traceparent` (W3C, `00-<32 hex>-<16 hex>-<2 hex>` or null): the context of the relay's PRODUCER span `outbox.relay publish`.
 - This service exports OTLP/HTTP traces when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (for example `http://jaeger:4318`), with `OTEL_SERVICE_NAME` defaulting to `seleto-notifications`. When unset, tracing is a no-op and nothing connects.
-- For each message it starts a CONSUMER span `sqs process candidate-notification`, parented on the `traceparent` context (a new root when null or invalid), with attributes `messaging.system=aws_sqs`, `messaging.destination.name=seleto-candidate-notifications`, `outbox.id=<outboxId>`. The SMTP send is a CLIENT child span `smtp send`.
+- For each message it starts a CONSUMER span `sqs process candidate-notification`, parented on the `traceparent` context (a new root when null or invalid), with attributes `messaging.system=aws_sqs`, `messaging.destination.name=<last path segment of SQS_QUEUE_URL>` (`seleto-candidate-notifications` when unset), `outbox.id=<outboxId>`. The SMTP send is a CLIENT child span `smtp send`.
 
 ## Event payload additions (M11)
 `payload` gains `companyId` (uuid of the company that owns the vacancy, always set for new rows) and `personId` (uuid of the candidate person). Rows without them (older outbox rows) are still emailed as before and are not broadcast.
