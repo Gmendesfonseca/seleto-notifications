@@ -7,14 +7,10 @@ defmodule SeletoNotifications.Application do
   def start(_type, _args) do
     children =
       [
-        SeletoNotificationsWeb.Telemetry,
         SeletoNotifications.Repo,
-        {DNSCluster,
-         query: Application.get_env(:seleto_notifications, :dns_cluster_query) || :ignore},
         {Phoenix.PubSub, name: SeletoNotifications.PubSub},
         SeletoNotificationsWeb.Endpoint
-      ]
-      |> Kernel.++(pipeline_children())
+      ] ++ pipeline_children()
 
     opts = [strategy: :one_for_one, name: SeletoNotifications.Supervisor]
     Supervisor.start_link(children, opts)
