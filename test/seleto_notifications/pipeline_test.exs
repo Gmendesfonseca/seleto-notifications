@@ -8,7 +8,7 @@ defmodule SeletoNotifications.PipelineTest do
 
   alias SeletoNotifications.{FailingAdapter, Pipeline, ProcessedEvent}
 
-    setup :share_mailbox
+  setup :share_mailbox
 
   setup do
     start_supervised!({Pipeline, name: PipelineUnderTest, producer: {Broadway.DummyProducer, []}})
