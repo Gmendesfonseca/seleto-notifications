@@ -1,43 +1,21 @@
 defmodule SeletoNotifications.BroadcastTest do
   use SeletoNotifications.DataCase
 
+  import SeletoNotifications.MessageHelper
   import Swoosh.TestAssertions
 
   @moduletag :capture_log
 
   alias SeletoNotifications.{Notifications, ProcessedEvent}
 
-  @outbox_id "5b0c6f6e-6b4e-4d52-9d2c-0a8e2f6f1a11"
+  @outbox_id outbox_id()
   @company "7d0b8f0e-3c1a-4a55-9a9e-3f1d5d2f0a01"
 
-  setup do
-    Application.put_env(:swoosh, :shared_test_process, self())
-    on_exit(fn -> Application.delete_env(:swoosh, :shared_test_process) end)
-    :ok
-  end
+  setup :share_mailbox
 
-  defp body(extra \\ %{}) do
-    Jason.encode!(%{
-      "outboxId" => @outbox_id,
-      "eventType" => "application.step_changed",
-      "payload" =>
-        Map.merge(
-          %{
-            "applicationId" => "a1111111-1111-4111-8111-111111111111",
-            "vacancyId" => "b2222222-2222-4222-8222-222222222222",
-            "previousStatus" => "applied",
-            "status" => "interview",
-            "candidateEmail" => "ana@candidates.example.com",
-            "candidateName" => "Ana Ribeiro",
-            "vacancyTitle" => "Senior Backend Engineer"
-          },
-          extra
-        )
-    })
+  defp with_company do
+    message(%{}, %{"companyId" => @company, "personId" => "c3333333-3333-4333-8333-333333333333"})
   end
-
-  defp with_company,
-    do: body(%{"companyId" => @company, "personId" => "c3333333-3333-4333-8333-333333333333"})
 
   test "broadcasts the exact event to the company topic after the first processing" do
     SeletoNotificationsWeb.Endpoint.subscribe("company:#{@company}")
@@ -75,7 +53,7 @@ defmodule SeletoNotifications.BroadcastTest do
   test "a payload without companyId still emails and broadcasts nothing" do
     SeletoNotificationsWeb.Endpoint.subscribe("company:#{@company}")
 
-    assert :ok = Notifications.handle_message(body())
+    assert :ok = Notifications.handle_message(message())
 
     assert_email_sent()
     refute_receive %Phoenix.Socket.Broadcast{}, 100
@@ -86,7 +64,7 @@ defmodule SeletoNotifications.BroadcastTest do
       SeletoNotificationsWeb.Endpoint.subscribe("company:")
 
       body =
-        body(%{
+        message(%{}, %{
           "companyId" => unquote(value),
           "personId" => "c3333333-3333-4333-8333-333333333333"
         })

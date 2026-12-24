@@ -1,35 +1,21 @@
 defmodule SeletoNotifications.PipelineTest do
   use SeletoNotifications.DataCase
 
+  import SeletoNotifications.MessageHelper
   import Swoosh.TestAssertions
 
   @moduletag :capture_log
 
   alias SeletoNotifications.{FailingAdapter, Pipeline, ProcessedEvent}
 
-  @outbox_id "5b0c6f6e-6b4e-4d52-9d2c-0a8e2f6f1a11"
+  setup :share_mailbox
 
   setup do
-    Application.put_env(:swoosh, :shared_test_process, self())
-    on_exit(fn -> Application.delete_env(:swoosh, :shared_test_process) end)
-
     start_supervised!({Pipeline, name: PipelineUnderTest, producer: {Broadway.DummyProducer, []}})
     :ok
   end
 
-  defp event(event_type) do
-    Jason.encode!(%{
-      "outboxId" => @outbox_id,
-      "eventType" => event_type,
-      "payload" => %{
-        "previousStatus" => "applied",
-        "status" => "interview",
-        "candidateEmail" => "ana@candidates.example.com",
-        "candidateName" => "Ana Ribeiro",
-        "vacancyTitle" => "Senior Backend Engineer"
-      }
-    })
-  end
+  defp event(event_type), do: message(%{"eventType" => event_type})
 
   test "acknowledges a processed message" do
     ref = Broadway.test_message(PipelineUnderTest, event("application.step_changed"))
